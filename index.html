@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binary Search Tree Visualizer</title>
+<style>
+:root{--bg:#eef4f1;--ink:#14352d;--line:#6f9487;--node:#fff;--hit:#f2b134;--bar:#14352d;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif}
+main{max-width:960px;margin:auto;padding:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;background:var(--bar);padding:12px;border-radius:10px}
+input,button{font:inherit;padding:9px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;color:#14352d}
+input{width:120px}
+button{cursor:pointer}
+button:hover,button:focus-visible{background:var(--hit)}
+#msg{min-height:1.5em;font-size:1.15rem;font-weight:bold}
+#view{overflow:auto;min-height:360px}
+svg{display:block;margin:auto}
+line{stroke:var(--line);stroke-width:2}
+circle{fill:var(--node);stroke:var(--ink);stroke-width:2}
+circle.hit{fill:var(--hit)}
+text{text-anchor:middle;dominant-baseline:central;fill:var(--ink);font-weight:bold}
+</style>
+</head>
+<body>
+<main>
+<h1>Binary search tree</h1>
+<div class="bar">
+<input id="key" type="number" placeholder="Key" aria-label="Key">
+<button data-op="insert">Insert</button>
+<button data-op="remove">Delete</button>
+<button data-op="min">Min</button>
+<button data-op="max">Max</button>
+<button data-op="pred">Predecessor</button>
+<button data-op="succ">Successor</button>
+<button data-op="clear">Clear</button>
+</div>
+<p id="msg" role="status">Type a number and press Insert.</p>
+<div id="view"></div>
+</main>
+<script>
+let root = null;
+const input = document.getElementById('key');
+
+const minNode = n => { while (n && n.left) n = n.left; return n; };
+const maxNode = n => { while (n && n.right) n = n.right; return n; };
+const find = k => { let c = root; while (c && c.key !== k) c = k < c.key ? c.left : c.right; return c; };
+
+function insert(k) {
+  const node = { key: k, left: null, right: null };
+  if (!root) { root = node; return true; }
+  let c = root;
+  while (true) {
+    if (k === c.key) return false;
+    const side = k < c.key ? 'left' : 'right';
+    if (!c[side]) { c[side] = node; return true; }
+    c = c[side];
+  }
+}
+
+function removeFrom(n, k) {
+  if (!n) return null;
+  if (k < n.key) n.left = removeFrom(n.left, k);
+  else if (k > n.key) n.right = removeFrom(n.right, k);
+  else {
+    if (!n.left || !n.right) return n.left || n.right;
+    const s = minNode(n.right);
+    n.key = s.key;
+    n.right = removeFrom(n.right, s.key);
+  }
+  return n;
+}
+
+// dir = 'pred' or 'succ'
+function neighbor(k, dir) {
+  const n = find(k);
+  if (dir === 'pred' && n.left) return maxNode(n.left);
+  if (dir === 'succ' && n.right) return minNode(n.right);
+  let res = null, c = root;
+  while (c !== n) {
+    if (dir === 'pred' ? k > c.key : k < c.key) res = c;
+    c = k < c.key ? c.left : c.right;
+  }
+  return res;
+}
+
+function draw(hit) {
+  let col = 0, depth = 0, lines = '', nodes = '';
+  const pos = new Map();
+  (function place(n, d) {            // in-order gives each node its column
+    if (!n) return;
+    place(n.left, d + 1);
+    pos.set(n, [col++ * 52 + 30, d * 70 + 30]);
+    depth = Math.max(depth, d);
+    place(n.right, d + 1);
+  })(root, 0);
+  for (const [n, [x, y]] of pos) {
+    for (const child of [n.left, n.right]) if (child) {
+      const [cx, cy] = pos.get(child);
+      lines += `<line x1="${x}" y1="${y}" x2="${cx}" y2="${cy}"/>`;
+    }
+    nodes += `<circle cx="${x}" cy="${y}" r="22" class="${n === hit ? 'hit' : ''}"/><text x="${x}" y="${y}">${n.key}</text>`;
+  }
+  const w = col * 52 + 8, h = depth * 70 + 60;
+  document.getElementById('view').innerHTML = root ? `<svg width="${w}" height="${h}">${lines}${nodes}</svg>` : '';
+}
+
+function run(op) {
+  const say = t => document.getElementById('msg').textContent = t;
+  let hit = null;
+  if (op === 'clear') { root = null; say('Tree cleared.'); }
+  else if (op === 'min' || op === 'max') {
+    hit = op === 'min' ? minNode(root) : maxNode(root);
+    say(hit ? `${op === 'min' ? 'Minimum' : 'Maximum'} is ${hit.key}` : 'The tree is empty.');
+  } else {
+    const k = Number(input.value);
+    if (input.value === '' || !Number.isInteger(k)) return say('Enter a whole number first.');
+    if (op === 'insert') {
+      say(insert(k) ? `Inserted ${k}` : `${k} already exists`);
+      hit = find(k);
+      input.value = '';
+    } else if (!find(k)) say(`${k} is not in the tree`);
+    else if (op === 'remove') { root = removeFrom(root, k); say(`Deleted ${k}`); input.value = ''; }
+    else {
+      hit = neighbor(k, op);
+      const name = op === 'pred' ? 'Predecessor' : 'Successor';
+      say(hit ? `${name} of ${k} is ${hit.key}` : `${k} has no ${name.toLowerCase()}`);
+    }
+  }
+  draw(hit);
+  input.focus();
+}
+
+document.querySelectorAll('button').forEach(b => b.onclick = () => run(b.dataset.op));
+input.onkeydown = e => { if (e.key === 'Enter') run('insert'); };
+</script>
+</body>
+</html>
